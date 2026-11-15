@@ -1,0 +1,128 @@
+<section class="module" id="module-3">
+    <div class="module-header">
+        <div class="module-num">Module 03</div>
+        <h2 class="module-title">Concurrency & Safe Queue Synchronization</h2>
+        <div class="module-subtitle">Master how multiple threads safely access shared memory without race conditions or deadlocks using mutexes and condition variables.</div>
+    </div>
+
+    <div class="card">
+        <h3 style="font-family: var(--font-heading); font-size: 1.4rem; margin-bottom: 1rem;">The Race Condition Danger</h3>
+        <p style="margin-bottom: 1rem;">
+            Imagine a whiteboard where pending jobs are written. If Worker A and Worker B run up to the whiteboard at the exact same microsecond to erase and grab the top job, both might read <code>job-000001</code> at the same time!
+        </p>
+        <p style="margin-bottom: 1rem;">
+            Both workers would calculate the exact same task, waste CPU power, and corrupt the internal data structures of the program. In computer science, this is called a <strong>Race Condition</strong>.
+        </p>
+        <p>
+            To prevent this, RAVEN uses two foundational multithreading primitives:
+            <strong>1. Mutex (Mutual Exclusion)</strong> — A physical lock on the door.
+            <strong>2. Condition Variable</strong> — A thread parking lot with an alarm bell.
+        </p>
+    </div>
+
+    <div class="callout callout-green">
+        <div class="callout-icon">🔒</div>
+        <div>
+            <div class="callout-title">The Single Restroom Key Metaphor</div>
+            <div class="callout-body">
+                Think of the JobQueue like a single-occupancy restroom at a busy café. Even if 50 people want to use it, there is only <strong>one key</strong> (the <code>std::mutex</code>). Only the person holding the key can step inside. When they leave, they hand the key to the next person.
+            </div>
+        </div>
+    </div>
+
+    <!-- Code Readability Bridge: JobQueue Fetch -->
+    <h3 style="font-family: var(--font-heading); font-size: 1.3rem; margin: 3rem 0 0.5rem;">Code Readability Bridge: Condition Variables in Action</h3>
+    <p style="color: var(--text-muted); margin-bottom: 1rem;">Inspect how <code>fetch()</code> puts worker threads to sleep until work arrives, avoiding 100% CPU spinning:</p>
+
+    <div class="code-side-by-side">
+        <div class="code-pane">
+            <div class="code-header">
+                <span class="code-title">server/src/job_queue.cpp</span>
+                <span class="code-badge">C++17</span>
+            </div>
+            <div class="code-content">
+<pre><code>std::optional&lt;Job&gt; JobQueue::fetch(const std::string& worker_id) {
+    <span class="token-interactive">std::unique_lock&lt;std::mutex&gt; lk(mu_);<span class="token-tooltip">Acquires the lock immediately and allows cv_.wait() to unlock and relock it</span></span>
+
+    <span class="token-interactive">while (!shutdown_) {<span class="token-tooltip">Loop prevents spurious wakeups and ensures stale entries don't trigger premature exit</span></span>
+        <span class="token-interactive">cv_.wait(lk, [this] {<span class="token-tooltip">Atomically releases lock 'mu_' and puts the thread to sleep until notified</span></span>
+            return !pending_ids_.empty() || shutdown_;
+        });
+
+        if (shutdown_ && pending_ids_.empty()) return std::nullopt;
+
+        auto job = pop_pending(worker_id);
+        if (job.has_value()) return job;
+    }
+    return std::nullopt;
+}</code></pre>
+            </div>
+        </div>
+        <div class="explanation-pane">
+            <div class="explanation-title">How Your Brain Should Read This</div>
+            <p>Without a condition variable, a worker thread would have to run a <code>while(true)</code> loop continuously checking the queue, burning 100% of your CPU for nothing!</p>
+            <ul class="reading-flow">
+                <li><code>std::unique_lock lk(mu_)</code>: Worker grabs the lock to look inside the queue.</li>
+                <li><code>cv_.wait(lk, ...)</code>: If the queue is empty, the worker <strong>goes to sleep</strong> and drops the lock so other threads can submit jobs!</li>
+                <li>When another thread calls <code>submit()</code>, it calls <code>cv_.notify_one()</code>, ringing the bell to wake up exactly one sleeping worker.</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Code Readability Bridge: submit() -->
+    <h3 style="font-family: var(--font-heading); font-size: 1.3rem; margin: 3rem 0 0.5rem;">How Jobs Are Queued: <code>submit()</code></h3>
+    <p style="color: var(--text-muted); margin-bottom: 1rem;">Look at how clean thread safety is achieved when a client submits work:</p>
+
+    <div class="code-side-by-side">
+        <div class="code-pane">
+            <div class="code-header">
+                <span class="code-title">server/src/job_queue.cpp</span>
+                <span class="code-badge">C++17</span>
+            </div>
+            <div class="code-content">
+<pre><code>std::string JobQueue::submit(const std::string& task_type,
+                              const std::string& payload) {
+    <span class="token-interactive">std::lock_guard&lt;std::mutex&gt; lk(mu_);<span class="token-tooltip">RAII lock: acquires lock on creation, automatically releases it when function exits</span></span>
+
+    std::string id = generate_id();
+    Job job;
+    job.id        = id;
+    job.task_type = task_type;
+    job.payload   = payload;
+    job.status    = JobStatus::PENDING;
+
+    jobs_[id] = std::move(job);
+    pending_ids_.push(id);
+
+    <span class="token-interactive">cv_.notify_one();<span class="token-tooltip">Signals the condition variable to wake up one sleeping worker thread</span></span>
+    return id;
+}</code></pre>
+            </div>
+        </div>
+        <div class="explanation-pane">
+            <div class="explanation-title">What is RAII? (Resource Acquisition Is Initialization)</div>
+            <p>Notice that there is NO call to <code>mu_.unlock()</code>!</p>
+            <p style="margin-top: 0.5rem;">
+                In C++, <code>std::lock_guard</code> is an automatic safety helmet. The moment execution leaves the function (even if an error occurs), the destructor runs automatically and releases the lock. You can never accidentally leave the door locked!
+            </p>
+        </div>
+    </div>
+
+    <!-- Interactive Quiz -->
+    <div class="quiz-card" data-answered="false">
+        <div class="quiz-header">⚡ Concurrency Check</div>
+        <div class="quiz-q">What would happen if <code>cv_.notify_one()</code> was called without holding or using a mutex?</div>
+        <div class="quiz-options">
+            <div class="quiz-option" data-correct="false" data-explain="Condition variables do not handle network routing.">
+                <span>A</span> The network packet would be routed over UDP instead of TCP.
+            </div>
+            <div class="quiz-option" data-correct="true" data-explain="A thread could check the condition, see it is empty, and get notified before it sleeps, resulting in a lost wakeup where the thread sleeps forever!">
+                <span>B</span> A 'Lost Wakeup' race condition: a worker might check the queue, miss the notification, and sleep forever.
+            </div>
+            <div class="quiz-option" data-correct="false" data-explain="The compiler allows it, but it results in undefined runtime behavior.">
+                <span>C</span> The C++ compiler refuses to compile the program.
+            </div>
+        </div>
+        <div class="quiz-feedback"></div>
+    </div>
+</section>

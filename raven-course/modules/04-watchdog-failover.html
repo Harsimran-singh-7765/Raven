@@ -1,0 +1,122 @@
+<section class="module" id="module-4">
+    <div class="module-header">
+        <div class="module-num">Module 04</div>
+        <h2 class="module-title">Watchdogs, Heartbeats & Automatic Failover</h2>
+        <div class="module-subtitle">Learn how distributed systems survive crashes by using UDP pings, watchdog timers, and automatic job recovery.</div>
+    </div>
+
+    <div class="card">
+        <h3 style="font-family: var(--font-heading); font-size: 1.4rem; margin-bottom: 1rem;">What Happens When a Computer Dies?</h3>
+        <p style="margin-bottom: 1rem;">
+            In a real network, worker machines crash all the time: someone trips over a power cable, a kernel panics, or a router catches fire.
+        </p>
+        <p style="margin-bottom: 1rem;">
+            If Worker Alpha was in the middle of executing a 10-minute task and suddenly lost power without warning, the server might sit there waiting forever thinking Alpha is still working!
+        </p>
+        <p>
+            <strong>The Solution: Hybrid Liveness Architecture.</strong>
+            RAVEN pairs <strong>reliable TCP</strong> for work orders with <strong>low-overhead UDP</strong> for a periodic heartbeat pulse.
+        </p>
+    </div>
+
+    <div class="callout callout-amber">
+        <div class="callout-icon">💓</div>
+        <div>
+            <div class="callout-title">The Dead-Man's Switch Metaphor</div>
+            <div class="callout-body">
+                Train engines have a pedal that the driver must press every few seconds. If the driver falls asleep or suffers a medical emergency, the pedal lifts, and the train automatically triggers emergency braking. In RAVEN, if a worker stops pulsing UDP pings for > 4 seconds, the watchdog triggers failover!
+            </div>
+        </div>
+    </div>
+
+    <!-- Code Readability Bridge: Watchdog Loop -->
+    <h3 style="font-family: var(--font-heading); font-size: 1.3rem; margin: 3rem 0 0.5rem;">Code Readability Bridge: The Server Watchdog</h3>
+    <p style="color: var(--text-muted); margin-bottom: 1rem;">Inspect how the server detects dead workers in <code>server/src/server.cpp</code>:</p>
+
+    <div class="code-side-by-side">
+        <div class="code-pane">
+            <div class="code-header">
+                <span class="code-title">server/src/server.cpp</span>
+                <span class="code-badge">C++17</span>
+            </div>
+            <div class="code-content">
+<pre><code>void RavenServer::watchdog_loop() {
+    while (running_) {
+        <span class="token-interactive">std::this_thread::sleep_for(std::chrono::seconds(1));<span class="token-tooltip">Suspends the watchdog thread for 1 second to conserve CPU</span></span>
+        if (!running_) break;
+
+        <span class="token-interactive">auto dead_workers = worker_mgr_.stale_workers(std::chrono::seconds(4));<span class="token-tooltip">Finds all workers whose last UDP heartbeat timestamp is older than 4 seconds</span></span>
+        for (const auto& wid : dead_workers) {
+            <span class="token-interactive">handle_worker_disconnect(wid, "heartbeat timeout > 4s");<span class="token-tooltip">Logs alert, resets in-flight jobs back to PENDING, and cleans registry</span></span>
+        }
+    }
+}</code></pre>
+            </div>
+        </div>
+        <div class="explanation-pane">
+            <div class="explanation-title">How Your Brain Should Read This</div>
+            <p>The watchdog is a background thread dedicated solely to health inspection.</p>
+            <ul class="reading-flow">
+                <li>Every 1 second, it checks the worker registry table.</li>
+                <li>It compares the current clock time against <code>w.last_heartbeat</code>.</li>
+                <li>If <code>now - last_heartbeat &gt; 4 seconds</code>, the worker is declared dead.</li>
+                <li>It immediately calls <code>handle_worker_disconnect</code> to rescue any stranded tasks!</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Code Readability Bridge: Requeueing Jobs -->
+    <h3 style="font-family: var(--font-heading); font-size: 1.3rem; margin: 3rem 0 0.5rem;">The Rescue Operation: <code>requeue_worker_jobs()</code></h3>
+    <p style="color: var(--text-muted); margin-bottom: 1rem;">Look at how in-flight tasks are saved without losing user data:</p>
+
+    <div class="code-side-by-side">
+        <div class="code-pane">
+            <div class="code-header">
+                <span class="code-title">server/src/job_queue.cpp</span>
+                <span class="code-badge">C++17</span>
+            </div>
+            <div class="code-content">
+<pre><code>void JobQueue::requeue_worker_jobs(const std::string& worker_id) {
+    std::lock_guard&lt;std::mutex&gt; lk(mu_);
+    int count = 0;
+    for (auto& [id, job] : jobs_) {
+        <span class="token-interactive">if (job.status == JobStatus::RUNNING && job.assigned_worker == worker_id) {<span class="token-tooltip">Locates every job that was assigned to the crashed worker and actively processing</span></span>
+            job.status = JobStatus::PENDING;
+            job.assigned_worker.clear();
+            <span class="token-interactive">pending_ids_.push(id);<span class="token-tooltip">Pushes the job ID back to the queue so a healthy worker can grab it</span></span>
+            ++count;
+        }
+    }
+    if (count > 0) {
+        <span class="token-interactive">cv_.notify_all();<span class="token-tooltip">Wakes up all waiting workers to notify them that work has returned to the queue</span></span>
+    }
+}</code></pre>
+            </div>
+        </div>
+        <div class="explanation-pane">
+            <div class="explanation-title">Zero Work Lost Guarantee</div>
+            <p>Because the central server maintains the master state in memory, a worker crash does not destroy the task!</p>
+            <p style="margin-top: 0.5rem;">
+                The task goes right back into the front of the queue, another healthy worker claims it, and the client receives the result without ever knowing a server node crashed in the background!
+            </p>
+        </div>
+    </div>
+
+    <!-- Interactive Quiz -->
+    <div class="quiz-card" data-answered="false">
+        <div class="quiz-header">⚡ Fault-Tolerance Check</div>
+        <div class="quiz-q">Why is UDP used for the 1-second heartbeats instead of creating a TCP connection for every ping?</div>
+        <div class="quiz-options">
+            <div class="quiz-option" data-correct="true" data-explain="UDP has zero connection setup overhead (no 3-way handshake SYN/ACK, no connection state tables). Missing an occasional ping is harmless as long as one arrives within 4 seconds.">
+                <span>A</span> UDP has zero connection handshake overhead, making it lightweight for high-frequency pings.
+            </div>
+            <div class="quiz-option" data-correct="false" data-explain="UDP does not encrypt packets by default.">
+                <span>B</span> UDP packets are automatically encrypted by the operating system.
+            </div>
+            <div class="quiz-option" data-correct="false" data-explain="TCP is reliable and guarantees delivery; UDP does not guarantee delivery.">
+                <span>C</span> UDP guarantees that packets are never dropped by network routers.
+            </div>
+        </div>
+        <div class="quiz-feedback"></div>
+    </div>
+</section>

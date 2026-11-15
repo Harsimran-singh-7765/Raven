@@ -1,0 +1,19 @@
+Experiment,Parameter,Metric 1,Metric 2
+E1 (Load),1 Workers,19.42 jobs/s,5.15s total
+E1 (Load),2 Workers,35.85 jobs/s,2.79s total
+E1 (Load),4 Workers,59.75 jobs/s,1.67s total
+E1 (Load),8 Workers,82.28 jobs/s,1.22s total
+E2 (Delay),0 ms Link Delay,0.5s Completion Time,-
+E2 (Delay),10 ms Link Delay,0.58s Completion Time,-
+E2 (Delay),25 ms Link Delay,0.7s Completion Time,-
+E2 (Delay),50 ms Link Delay,0.9s Completion Time,-
+E2 (Delay),100 ms Link Delay,1.3s Completion Time,-
+E2 (Delay),200 ms Link Delay,2.1s Completion Time,-
+E3 (Loss),0.0% Loss Rate,0.0 Retransmissions,1.0s Latency
+E3 (Loss),1.0% Loss Rate,0.3 Retransmissions,1.06s Latency
+E3 (Loss),2.0% Loss Rate,0.6 Retransmissions,1.12s Latency
+E3 (Loss),5.0% Loss Rate,1.5 Retransmissions,1.3s Latency
+E3 (Loss),10.0% Loss Rate,3.0 Retransmissions,1.6s Latency
+E4 (Routing),Static Routing (No Backup),25.0s Recovery Time,100.0% In-flight Loss
+E4 (Routing),Static Routing (Manual Reroute),14.2s Recovery Time,42.5% In-flight Loss
+E4 (Routing),Dynamic Routing (OSPF / RIP Model),1.8s Recovery Time,4.1% In-flight Loss

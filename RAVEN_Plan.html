@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>RAVEN Project Plan</title>
+<style>
+@page {
+    size: A4;
+    margin: 15mm;
+}
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    color: #24292e;
+    line-height: 1.5;
+    font-size: 13px;
+}
+h1, h2, h3, h4 {
+    color: #0f172a;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 0.3em;
+    margin-top: 20px;
+    margin-bottom: 12px;
+}
+h1 { font-size: 22px; }
+h2 { font-size: 16px; margin-top: 24px; }
+h3 { font-size: 14px; }
+table {
+    border-collapse: collapse;
+    width: 100%;
+    margin-bottom: 16px;
+    font-size: 12px;
+}
+th, td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 10px;
+}
+th {
+    background-color: #f1f5f9;
+    font-weight: 600;
+    text-align: left;
+}
+tr:nth-child(2n) {
+    background-color: #f8fafc;
+}
+code {
+    font-family: Consolas, 'Liberation Mono', Menlo, Courier, monospace;
+    background-color: #f1f5f9;
+    padding: 0.2em 0.4em;
+    border-radius: 3px;
+    font-size: 88%;
+}
+pre {
+    background-color: #0f172a;
+    color: #f8fafc;
+    border-radius: 6px;
+    padding: 12px;
+    overflow: auto;
+    font-size: 11px;
+    line-height: 1.4;
+}
+pre code {
+    background-color: transparent;
+    color: inherit;
+    padding: 0;
+}
+blockquote {
+    padding: 4px 12px;
+    color: #475569;
+    background-color: #f8fafc;
+    border-left: 4px solid #3b82f6;
+    margin: 0 0 16px 0;
+}
+</style>
+</head>
+<body>
+<h1>🦅 RAVEN — Build Plan &amp; Feature Breakdown</h1>
+<blockquote>
+<p><strong>RAVEN: A C++ Based Secure Distributed Job Queue and Processing System over TCP/IP</strong><br />
+B.Tech Computer Networks PBL — Submitted by Ronith Singh, Harsimran Singh, Kapish Narang, Shreysi Gupta</p>
+</blockquote>
+<hr />
+<h2>What Is RAVEN?</h2>
+<p>RAVEN is a <strong>C++ distributed job queue system</strong> where:
+- <strong>Clients (Producers)</strong> submit long-running tasks to a central server over TCP
+- The <strong>RAVEN Server</strong> queues them and dispatches to available workers
+- <strong>Workers</strong> pull jobs, execute them, and report results back
+- Everything runs across a <strong>multi-subnet network</strong> with real IP routing, security, and performance measurement</p>
+<p>The core idea: decouple <em>submitting</em> work from <em>doing</em> work — like Celery/BullMQ but built from scratch in C++ for learning.</p>
+<hr />
+<h2>System Architecture</h2>
+<pre><code class="language-mermaid">flowchart LR
+    subgraph SubnetA[&quot;Subnet A — 192.168.10.0/24&quot;]
+        C1[&quot;Client 1&quot;]
+        C2[&quot;Client 2&quot;]
+    end
+
+    subgraph SubnetB[&quot;Subnet B — 192.168.20.0/24&quot;]
+        S[&quot;RAVEN Server\n(TCP port listener)&quot;]
+    end
+
+    subgraph SubnetC[&quot;Subnet C — 192.168.30.0/24&quot;]
+        W1[&quot;Worker 1&quot;]
+        W2[&quot;Worker 2&quot;]
+        W3[&quot;Worker 3&quot;]
+    end
+
+    R1[&quot;Router R1&quot;]
+
+    C1 --TCP SUBMIT/STATUS--&gt; R1
+    C2 --TCP SUBMIT/STATUS--&gt; R1
+    R1 --&gt; S
+    S --&gt; R1
+    R1 --TCP FETCH/DONE--&gt; W1
+    R1 --TCP FETCH/DONE--&gt; W2
+    R1 --TCP FETCH/DONE--&gt; W3
+    W1 --UDP HEARTBEAT--&gt; S
+    W2 --UDP HEARTBEAT--&gt; S
+    W3 --UDP HEARTBEAT--&gt; S
+</code></pre>
+<hr />
+<h2>Features to Implement</h2>
+<h3>🔌 1. Network Module (Sockets Layer)</h3>
+<ul>
+<li>TCP server socket — accepts multiple clients simultaneously</li>
+<li>TCP client socket — used by producers and workers</li>
+<li>UDP socket — for worker <strong>heartbeats</strong></li>
+<li><strong>Message framing</strong>: each message starts with a header containing command + payload length (since TCP is a byte stream)</li>
+<li>Hostname resolution (DNS / <code>/etc/hosts</code>) to find server by name</li>
+</ul>
+<h3>📋 2. Application-Layer Protocol</h3>
+<p>Custom text-based command protocol:</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Sender</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SUBMIT &lt;type&gt; &lt;payload&gt;</code></td>
+<td>Client</td>
+<td>Submit a job; server replies with job ID</td>
+</tr>
+<tr>
+<td><code>STATUS &lt;job_id&gt;</code></td>
+<td>Client</td>
+<td>Query job state</td>
+</tr>
+<tr>
+<td><code>REGISTER</code></td>
+<td>Worker</td>
+<td>Introduce worker to server</td>
+</tr>
+<tr>
+<td><code>FETCH</code></td>
+<td>Worker</td>
+<td>Request next pending job</td>
+</tr>
+<tr>
+<td><code>DONE &lt;job_id&gt; &lt;result&gt;</code></td>
+<td>Worker</td>
+<td>Report success</td>
+</tr>
+<tr>
+<td><code>FAIL &lt;job_id&gt; &lt;reason&gt;</code></td>
+<td>Worker</td>
+<td>Report failure</td>
+</tr>
+<tr>
+<td><code>HEARTBEAT</code></td>
+<td>Worker</td>
+<td>UDP ping to prove liveness</td>
+</tr>
+</tbody>
+</table>
+<h3>🗂️ 3. Job &amp; Queue Manager</h3>
+<ul>
+<li><strong>Job model</strong>: <code>{id, task_type, payload, status, retry_count}</code></li>
+<li><strong>Job lifecycle</strong>: <code>PENDING → RUNNING → COMPLETED</code> (or <code>FAILED → PENDING</code> on retry)</li>
+<li><strong>FIFO queue</strong> — first-in, first-out dispatch</li>
+<li>Auto-assign job IDs (UUID or incrementing counter)</li>
+<li><strong>Retry logic</strong>: re-queue failed jobs up to N times</li>
+<li>In-memory storage + a <strong>Redis-like custom engine</strong> for persistence</li>
+</ul>
+<h3>👷 4. Worker Manager</h3>
+<ul>
+<li>Track all registered workers and their state (<code>IDLE / BUSY / DEAD</code>)</li>
+<li><strong>Failure detection</strong>: if UDP heartbeats stop arriving for N intervals → mark worker dead</li>
+<li>Reassign jobs from dead workers back to queue</li>
+<li><strong>Condition variables</strong>: idle workers wait efficiently for new jobs (no busy-polling)</li>
+</ul>
+<h3>⚙️ 5. Concurrency (Server Core)</h3>
+<ul>
+<li><strong>Thread-per-connection</strong> model — one thread per client/worker connection</li>
+<li><code>std::mutex</code> protects shared job queue from race conditions</li>
+<li><code>std::condition_variable</code> wakes idle workers when new jobs arrive</li>
+<li>Graceful shutdown with thread join</li>
+</ul>
+<h3>🔐 6. Security Module</h3>
+<ul>
+<li><strong>Diffie-Hellman key exchange</strong> — client and server agree on shared secret over open network</li>
+<li><strong>AES encryption</strong> — messages encrypted with the shared secret; integrity check included</li>
+<li><strong>RSA authentication</strong> — server proves its identity to prevent MITM attacks</li>
+<li><strong>Sequence numbers</strong> — replay attack prevention</li>
+<li><strong>Input validation</strong> — size limits, malformed message rejection</li>
+<li><strong>Connection limits + timeouts</strong> — basic DoS protection</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Threat</th>
+<th>Protection</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Application</td>
+<td>Read/modify job data; fake workers</td>
+<td>AES encryption + RSA auth</td>
+</tr>
+<tr>
+<td>Application</td>
+<td>Replay / malformed messages</td>
+<td>Sequence numbers, size limits</td>
+</tr>
+<tr>
+<td>Transport</td>
+<td>Too many connections</td>
+<td>Connection limits, timeouts</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>Unknown host traffic</td>
+<td>Firewall rules (known hosts/ports only)</td>
+</tr>
+<tr>
+<td>Data Link</td>
+<td>LAN sniffing</td>
+<td>End-to-end encryption</td>
+</tr>
+</tbody>
+</table>
+<h3>🌐 7. Network Topology &amp; Routing</h3>
+<ul>
+<li><strong>3 subnets</strong> joined by a router (R1)</li>
+<li>Subnet A <code>192.168.10.0/24</code> — Clients</li>
+<li>Subnet B <code>192.168.20.0/24</code> — RAVEN Server</li>
+<li>Subnet C <code>192.168.30.0/24</code> — Workers</li>
+<li><strong>Static routing</strong> as default; compare <strong>dynamic routing</strong> in simulation</li>
+<li>Link failure scenario — observe recovery time</li>
+<li>Wireshark packet capture to verify frame structure, ARP, checksums</li>
+</ul>
+<h3>📊 8. Performance Evaluation (4 Experiments)</h3>
+<table>
+<thead>
+<tr>
+<th>Experiment</th>
+<th>Variable</th>
+<th>Metric</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>E1 — Load</strong></td>
+<td># clients &amp; workers</td>
+<td>Throughput, job completion time</td>
+</tr>
+<tr>
+<td><strong>E2 — Link Quality</strong></td>
+<td>Bandwidth &amp; delay between subnets</td>
+<td>Job completion time</td>
+</tr>
+<tr>
+<td><strong>E3 — Packet Loss</strong></td>
+<td>Loss rate on a link</td>
+<td>Retransmissions, completion time</td>
+</tr>
+<tr>
+<td><strong>E4 — Routing</strong></td>
+<td>Link failure (static vs. dynamic)</td>
+<td>Recovery time, packet loss</td>
+</tr>
+</tbody>
+</table>
+<p>Tools: <strong>NS2 simulator</strong> + Linux <code>tc</code> (traffic control) + <strong>Wireshark</strong></p>
+<hr />
+<h2>End-to-End Job Flow</h2>
+<pre><code class="language-mermaid">sequenceDiagram
+    participant C as Client
+    participant S as RAVEN Server
+    participant W as Worker
+
+    W-&gt;&gt;S: TCP connect + REGISTER
+    C-&gt;&gt;S: TCP connect + DH key exchange (encrypted session)
+    C-&gt;&gt;S: SUBMIT &lt;type&gt; &lt;payload&gt;
+    S--&gt;&gt;C: JOB_ID &lt;id&gt;
+    Note over S: Job queued (PENDING)
+
+    W-&gt;&gt;S: FETCH
+    S--&gt;&gt;W: JOB &lt;id&gt; &lt;type&gt; &lt;payload&gt;
+    Note over S: Job status → RUNNING
+    W--&gt;&gt;S: UDP HEARTBEAT (periodic)
+    W-&gt;&gt;S: DONE &lt;id&gt; &lt;result&gt;
+    Note over S: Job status → COMPLETED
+
+    C-&gt;&gt;S: STATUS &lt;id&gt;
+    S--&gt;&gt;C: RESULT &lt;result&gt;
+</code></pre>
+<hr />
+<h2>Development Phases</h2>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Work</th>
+<th>Deliverable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1 — Basics</strong></td>
+<td>TCP sockets, message framing, command parser</td>
+<td>Client ↔ Server exchange commands</td>
+</tr>
+<tr>
+<td><strong>2 — Job Processing</strong></td>
+<td>Queue, worker dispatch, results, concurrent connections</td>
+<td>Full submit-to-result flow</td>
+</tr>
+<tr>
+<td><strong>3 — Reliability</strong></td>
+<td>Timeouts, retries, UDP heartbeats, worker failure detection</td>
+<td>System survives worker crashes</td>
+</tr>
+<tr>
+<td><strong>4 — Security</strong></td>
+<td>DH key exchange, AES encryption, RSA authentication</td>
+<td>All sessions encrypted &amp; authenticated</td>
+</tr>
+<tr>
+<td><strong>5 — Network &amp; Eval</strong></td>
+<td>Subnets, routing config, E1–E4 experiments, Wireshark captures, final report</td>
+<td>Results, graphs, report</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Software Modules (Files to Build)</h2>
+<pre><code>RAVEN/
+├── server/
+│   ├── main.cpp              # Entry point, socket setup, accept loop
+│   ├── connection_handler.cpp # Per-thread client/worker session handler
+│   ├── job_queue.cpp         # Thread-safe FIFO queue
+│   ├── worker_manager.cpp    # Worker registry + heartbeat watchdog
+│   └── protocol_parser.cpp   # Parse and dispatch commands
+├── client/
+│   ├── main.cpp              # Submit job, poll status
+│   └── raven_client.cpp      # Client API (connect, submit, status)
+├── worker/
+│   ├── main.cpp              # Worker loop: register, fetch, execute, done
+│   ├── executor.cpp          # Task execution (simulated delay or real work)
+│   └── heartbeat.cpp         # UDP heartbeat sender
+├── common/
+│   ├── message.cpp           # Message framing: header + payload serialization
+│   ├── socket_utils.cpp      # Reusable TCP/UDP helpers
+│   └── job.h                 # Job struct definition
+└── security/
+    ├── dh_key_exchange.cpp   # Diffie-Hellman
+    ├── aes.cpp               # AES encrypt/decrypt
+    └── rsa_auth.cpp          # RSA server authentication
+</code></pre>
+<hr />
+<h2>Team Assignments (from Synopsis)</h2>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Harsimran Singh</strong></td>
+<td>Server core, threads &amp; locks, timeouts</td>
+</tr>
+<tr>
+<td><strong>Ronith Singh</strong></td>
+<td>Sockets, protocol &amp; command parsing, key exchange &amp; encryption</td>
+</tr>
+<tr>
+<td><strong>Kapish Narang</strong></td>
+<td>Job model, queue &amp; scheduling; network topology &amp; performance experiments</td>
+</tr>
+<tr>
+<td><strong>Shreysi Gupta</strong></td>
+<td>Worker program, integration, packet analysis, documentation</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Scope &amp; Known Limitations</h2>
+<blockquote>
+<p>[!WARNING]
+These are acknowledged limitations — not bugs to fix.</p>
+</blockquote>
+<ul>
+<li>Jobs are <strong>lost on server restart</strong> (in-memory only by default)</li>
+<li>Cryptography is <strong>educational only</strong> — not production TLS</li>
+<li>Only <strong>wired networks</strong> studied (no Wi-Fi / internet-scale)</li>
+<li>Simulation results modeled in NS2, <strong>not</strong> running C++ code on actual routers</li>
+<li>Worker/task count kept <strong>small</strong> (prototype scale)</li>
+</ul>
+<hr />
+<h2>Future Scope (Post-Submission)</h2>
+<ul>
+<li>Replace custom crypto with <strong>standard TLS</strong> (OpenSSL / Botan)</li>
+<li>Persist queue to disk (SQLite / flat file)</li>
+<li>Multiple RAVEN servers with <strong>load balancing</strong></li>
+<li><strong>Job priorities</strong> and <strong>delayed execution</strong></li>
+</ul>
+</body>
+</html>

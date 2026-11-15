@@ -1,0 +1,114 @@
+<section class="module" id="module-5">
+    <div class="module-header">
+        <div class="module-num">Module 05</div>
+        <h2 class="module-title">Network Security: DH, AES-128 & RSA</h2>
+        <div class="module-subtitle">Understand how to secure a distributed network against eavesdropping, tampering, and Man-in-the-Middle (MITM) attacks.</div>
+    </div>
+
+    <div class="card">
+        <h3 style="font-family: var(--font-heading); font-size: 1.4rem; margin-bottom: 1rem;">The Open Network Threat</h3>
+        <p style="margin-bottom: 1rem;">
+            When packets travel between subnets across the internet, anyone with a packet sniffer (like Wireshark) on the router can read plaintext payloads.
+        </p>
+        <p style="margin-bottom: 1rem;">
+            RAVEN's Phase 4 establishes an end-to-end cryptographic pipeline:
+            <strong>1. Diffie-Hellman:</strong> Both parties establish a secret key across the open wire without sending the secret itself!
+            <strong>2. AES-128 (CBC Mode):</strong> All job payloads are encrypted so eavesdroppers only see scrambled noise.
+            <strong>3. RSA Signatures:</strong> The server cryptographically proves its identity so an impostor cannot perform a Man-in-the-Middle attack.
+        </p>
+    </div>
+
+    <div class="callout callout-blue">
+        <div class="callout-icon">🎨</div>
+        <div>
+            <div class="callout-title">The Paint Mixing Metaphor for Diffie-Hellman</div>
+            <div class="callout-body">
+                Alice and Bob agree publicly on a common paint color (Yellow). Alice secretly adds Blue; Bob secretly adds Red. They swap their dirty mixtures publicly over the wire. Alice adds her secret Blue to Bob's mixture, and Bob adds his secret Red to Alice's mixture. Both now possess the exact same secret shade of Brown! An eavesdropper watching the wire only saw the muddy intermediate mixes, which cannot be separated back into the original secret colors!
+            </div>
+        </div>
+    </div>
+
+    <!-- Code Readability Bridge: Modular Exponentiation -->
+    <h3 style="font-family: var(--font-heading); font-size: 1.3rem; margin: 3rem 0 0.5rem;">Code Readability Bridge: Fast Modular Exponentiation</h3>
+    <p style="color: var(--text-muted); margin-bottom: 1rem;">Inspect how both Diffie-Hellman and RSA compute <code>(base^exp) mod modulus</code> without calculating trillion-digit numbers:</p>
+
+    <div class="code-side-by-side">
+        <div class="code-pane">
+            <div class="code-header">
+                <span class="code-title">security/src/dh_key_exchange.cpp</span>
+                <span class="code-badge">C++17</span>
+            </div>
+            <div class="code-content">
+<pre><code>static uint64_t mod_pow(uint64_t base, uint64_t exp, uint64_t mod) {
+    uint64_t result = 1;
+    base %= mod;
+    while (exp > 0) {
+        <span class="token-interactive">if (exp & 1) {<span class="token-tooltip">Binary bitwise AND: checks if the lowest bit of the exponent is 1</span></span>
+            <span class="token-interactive">result = (__uint128_t)result * base % mod;<span class="token-tooltip">Uses 128-bit integer to prevent arithmetic overflow when multiplying two 64-bit numbers</span></span>
+        }
+        <span class="token-interactive">base = (__uint128_t)base * base % mod;<span class="token-tooltip">Squares the base for the next binary power</span></span>
+        <span class="token-interactive">exp >>= 1;<span class="token-tooltip">Bitwise right shift: divides exponent by 2 each iteration</span></span>
+    }
+    return result;
+}</code></pre>
+            </div>
+        </div>
+        <div class="explanation-pane">
+            <div class="explanation-title">How Your Brain Should Read This</div>
+            <p>If you tried to calculate \( 5^{1000} \) directly, the number would have over 700 digits and overflow CPU memory!</p>
+            <ul class="reading-flow">
+                <li><code>exp &gt;&gt;= 1</code>: Inspects the exponent bit-by-bit from right to left (Binary Exponentiation).</li>
+                <li>Instead of 1,000 multiplications, it does only \(\approx 10\) multiplications!</li>
+                <li><code>(__uint128_t)</code>: A GCC compiler extension providing a temporary 128-bit workspace so the multiplication never overflows before the modulo <code>% mod</code> shrinks it back.</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Code Readability Bridge: RSA Anti-MITM -->
+    <h3 style="font-family: var(--font-heading); font-size: 1.3rem; margin: 3rem 0 0.5rem;">Anti-MITM: RSA Digital Signatures</h3>
+    <p style="color: var(--text-muted); margin-bottom: 1rem;">Look at how the client verifies that it is speaking to the real server, not an attacker in the middle:</p>
+
+    <div class="code-side-by-side">
+        <div class="code-pane">
+            <div class="code-header">
+                <span class="code-title">security/src/rsa_auth.cpp</span>
+                <span class="code-badge">C++17</span>
+            </div>
+            <div class="code-content">
+<pre><code>uint64_t rsa_sign(const RSAKeyPair& key, uint64_t hash) {
+    <span class="token-interactive">return mod_pow(hash % key.n, key.d, key.n);<span class="token-tooltip">Only the server knows private exponent 'd'; only the server could generate this signature</span></span>
+}
+
+bool rsa_verify(uint64_t n, uint64_t e, uint64_t hash, uint64_t sig) {
+    <span class="token-interactive">uint64_t recovered = mod_pow(sig, e, n);<span class="token-tooltip">Anyone can use public exponent 'e' to unpack the signature and verify it matches the hash</span></span>
+    return recovered == (hash % n);
+}</code></pre>
+            </div>
+        </div>
+        <div class="explanation-pane">
+            <div class="explanation-title">Why Signatures Defeat MITM Attacks</div>
+            <p>An attacker sitting between the client and server could try to generate their own Diffie-Hellman keys and decrypt the traffic.</p>
+            <p style="margin-top: 0.5rem;">
+                However, because the server signs the public key using its secret private key \(d\), the attacker cannot forge this signature without knowing \(d\). When the client checks with the server's known public key \((n, e)\), a fake key is immediately rejected!
+            </p>
+        </div>
+    </div>
+
+    <!-- Interactive Quiz -->
+    <div class="quiz-card" data-answered="false">
+        <div class="quiz-header">⚡ Security Check</div>
+        <div class="quiz-q">What is the primary role of RSA in RAVEN's Phase 4 security handshake?</div>
+        <div class="quiz-options">
+            <div class="quiz-option" data-correct="false" data-explain="RSA is computationally expensive and slow for large data; AES-128 is used for encrypting payloads.">
+                <span>A</span> Encrypting large task payloads during transmission.
+            </div>
+            <div class="quiz-option" data-correct="true" data-explain="RSA authenticates the identity of the server by signing the DH key exchange parameters, stopping an impostor from substituting keys.">
+                <span>B</span> Server identity authentication: proving the DH public key really came from the genuine server.
+            </div>
+            <div class="quiz-option" data-correct="false" data-explain="UDP heartbeats are handled by the watchdog module, not RSA.">
+                <span>C</span> Calculating UDP packet checksums.
+            </div>
+        </div>
+        <div class="quiz-feedback"></div>
+    </div>
+</section>
