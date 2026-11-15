@@ -10,6 +10,10 @@ bin/
 *.dll
 *.exe
 
+# Course artifacts
+raven-course/
+docs/
+
 # IDE and Editor files
 .vscode/
 .idea/
