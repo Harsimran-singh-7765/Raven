@@ -4,20 +4,6 @@ A high-performance, fault-tolerant distributed job queue system engineered from 
 
 ---
 
-## Table of Contents
-
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Network Protocol Specification](#network-protocol-specification)
-- [Interactive Course & Documentation](#interactive-course--documentation)
-- [Experimental Benchmarks](#experimental-benchmarks)
-- [Repository Structure](#repository-structure)
-- [Building and Running](#building-and-running)
-- [Automated Verification Suite](#automated-verification-suite)
-- [License](#license)
-
----
-
 ## Overview
 
 RAVEN is a distributed task orchestration framework designed to demonstrate end-to-end computer networking and operating systems principles:
@@ -101,20 +87,6 @@ Each application-layer frame consists of an exact 8-byte packed binary header fo
 
 ---
 
-## Interactive Course & Documentation
-
-An interactive single-page visual course is bundled in `raven-course/index.html`. It provides step-by-step packet flow animations, group communication traces, code-with-English side-by-side translations, and interactive quizzes.
-
-![Course Preview](docs/images/course_preview.png)
-
-To open the course locally:
-
-```bash
-xdg-open raven-course/index.html
-```
-
----
-
 ## Experimental Benchmarks
 
 Empirical performance evaluation across workloads, link latency, packet loss, and routing failover.
@@ -193,7 +165,6 @@ RAVEN/
 │   └── main.cpp                # Comprehensive verification scenarios
 │
 ├── experiments/                # Benchmark artifacts and plots
-├── raven-course/               # Interactive educational course and visualizer
 └── scripts/                    # Benchmark generation and NS-2 simulation scripts
 ```
 
