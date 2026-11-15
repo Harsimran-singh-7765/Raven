@@ -27,7 +27,6 @@ static int g_tests_run = 0;
 static void test_protocol_codecs() {
     std::cout << "[TEST] Protocol payload codecs roundtrip...\n";
 
-    // 1. SubmitPayload
     {
         raven::protocol::SubmitPayload sub{"HASH", "data|with|pipes"};
         std::string wire = sub.encode();
@@ -40,7 +39,6 @@ static void test_protocol_codecs() {
         TEST_ASSERT(!malformed.has_value(), "Empty payload should fail to decode");
     }
 
-    // 2. JobDataPayload
     {
         raven::protocol::JobDataPayload job{"job-000042", "ECHO", "hello world"};
         std::string wire = job.encode();
@@ -51,7 +49,6 @@ static void test_protocol_codecs() {
         TEST_ASSERT(dec->payload == "hello world", "Data must match");
     }
 
-    // 3. JobStatusPayload
     {
         raven::protocol::JobStatusPayload st{"COMPLETED", "result_data_here"};
         std::string wire = st.encode();
@@ -61,7 +58,6 @@ static void test_protocol_codecs() {
         TEST_ASSERT(dec->result == "result_data_here", "Result must match");
     }
 
-    // 4. DonePayload & FailPayload
     {
         raven::protocol::DonePayload done{"job-001", "success-output"};
         auto dec_done = raven::protocol::DonePayload::decode(done.encode());
@@ -96,7 +92,6 @@ static void test_job_queue_lifecycle() {
 
     TEST_ASSERT(!queue.try_fetch("worker-c").has_value(), "Queue should be empty now");
 
-    // Complete job 1
     bool ok1 = queue.complete(id1, "item-1-done");
     TEST_ASSERT(ok1, "Complete job 1 should succeed");
     auto res1 = queue.get_job(id1);
@@ -116,32 +111,26 @@ static void test_job_queue_retry_and_failover() {
     auto j = queue.try_fetch("worker-1");
     TEST_ASSERT(j.has_value(), "Fetched job");
 
-    // Fail attempt 1
     queue.fail(id, "network error");
     auto j_retry1 = queue.try_fetch("worker-2");
     TEST_ASSERT(j_retry1.has_value() && j_retry1->retry_count == 1, "Retry 1");
 
-    // Fail attempt 2
     queue.fail(id, "network error");
     auto j_retry2 = queue.try_fetch("worker-3");
     TEST_ASSERT(j_retry2.has_value() && j_retry2->retry_count == 2, "Retry 2");
 
-    // Fail attempt 3
     queue.fail(id, "network error");
     auto j_retry3 = queue.try_fetch("worker-4");
     TEST_ASSERT(j_retry3.has_value() && j_retry3->retry_count == 3, "Retry 3");
 
-    // Fail attempt 4 -> Max retries exhausted
     queue.fail(id, "fatal error");
     auto dead_state = queue.get_job(id);
     TEST_ASSERT(dead_state->status == raven::JobStatus::FAILED, "Job should be permanently FAILED");
 
-    // Failover test
     std::string id_inflight = queue.submit("SLEEP", "10");
     queue.try_fetch("worker-doomed");
     TEST_ASSERT(queue.pending_count() == 0, "No pending items");
 
-    // Simulate worker-doomed crashing
     queue.requeue_worker_jobs("worker-doomed");
     TEST_ASSERT(queue.pending_count() == 1, "In-flight job must be re-queued");
 
@@ -160,11 +149,9 @@ static void test_worker_manager() {
     TEST_ASSERT(!mgr.register_worker("w-1", "192.168.10.2"), "Duplicate rejected");
     TEST_ASSERT(mgr.is_registered("w-1"), "w-1 is registered");
 
-    // Initially not stale
     auto stale0 = mgr.stale_workers(std::chrono::seconds(1));
     TEST_ASSERT(stale0.empty(), "Worker should not be stale immediately");
 
-    // Stale with 0 second timeout
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     auto stale1 = mgr.stale_workers(std::chrono::seconds(0));
     TEST_ASSERT(stale1.size() == 1 && stale1[0] == "w-1", "w-1 detected stale");
@@ -185,7 +172,6 @@ static void test_security_cryptography() {
 
     using namespace raven::security;
 
-    // 1. Diffie-Hellman
     DHParams params = default_dh_params();
     DHKeyPair alice = dh_generate(params);
     DHKeyPair bob   = dh_generate(params);
@@ -193,7 +179,6 @@ static void test_security_cryptography() {
     uint64_t s_bob   = dh_compute_shared(params, alice.public_key, bob.private_key);
     TEST_ASSERT(s_alice == s_bob, "DH shared secrets must agree");
 
-    // 2. AES-128 CBC Encrypt / Decrypt
     auto key = derive_aes_key(s_alice);
     std::string original = "SUBMIT|HASH|Sensitive Network Task";
     auto encrypted = aes_encrypt(key, original);
@@ -201,7 +186,6 @@ static void test_security_cryptography() {
     std::string decrypted = aes_decrypt(key, encrypted);
     TEST_ASSERT(decrypted == original, "AES decrypted text must match original");
 
-    // 3. RSA Sign & Verify
     RSAKeyPair rsa = rsa_generate_demo_keypair();
     uint64_t data_hash = simple_hash("RAVEN Public Key Exchange Authentication");
     uint64_t sig = rsa_sign(rsa, data_hash);

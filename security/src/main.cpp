@@ -10,9 +10,8 @@ int main() {
               << "  (Diffie-Hellman Key Exchange + AES-128 + RSA Auth)\n"
               << "========================================================\n\n";
 
-    // ── 1. Diffie-Hellman Key Exchange ────────────────────────────────────────
     std::cout << "[1] Diffie-Hellman Key Exchange Demonstration\n";
-    DHParams params = default_dh_params(); // p=23, g=5 (demo params)
+    DHParams params = default_dh_params();
     std::cout << "    Public Parameters: prime p = " << params.p
               << ", generator g = " << params.g << "\n";
 
@@ -37,7 +36,6 @@ int main() {
         return 1;
     }
 
-    // ── 2. AES-128 Encryption & Decryption ────────────────────────────────────
     std::cout << "[2] AES-128 Encryption & Decryption (Payload Confidentiality)\n";
     auto aes_key = derive_aes_key(client_shared);
     std::cout << "    Derived 128-bit AES Key: ";
@@ -66,24 +64,20 @@ int main() {
         return 1;
     }
 
-    // ── 3. RSA Server Authentication ──────────────────────────────────────────
     std::cout << "[3] RSA Server Identity Authentication (Anti-MITM Protection)\n";
-    RSAKeyPair server_rsa = rsa_generate_demo_keypair(); // n=3233, e=17, d=2753
+    RSAKeyPair server_rsa = rsa_generate_demo_keypair();
     std::cout << "    Server RSA Public Key : (n=" << server_rsa.n << ", e=" << server_rsa.e << ")\n";
     std::cout << "    Server RSA Private Key: (d=" << server_rsa.d << ")\n";
 
-    // Server signs its DH public key
     std::string dh_pub_str = std::to_string(server_keys.public_key);
     uint64_t msg_hash = simple_hash(dh_pub_str);
     uint64_t signature = rsa_sign(server_rsa, msg_hash);
     std::cout << "    Server DH Public Key  : " << dh_pub_str << " (hash=" << msg_hash << ")\n";
     std::cout << "    Generated Signature   : " << signature << "\n";
 
-    // Client verifies using Server's public key (n, e)
     bool valid = rsa_verify(server_rsa.n, server_rsa.e, msg_hash, signature);
     std::cout << "    Client Verification   : " << (valid ? "AUTHENTIC SERVER" : "FORGERY DETECTED") << "\n";
 
-    // Test tamper resistance
     uint64_t tampered_hash = msg_hash + 1;
     bool tamper_valid = rsa_verify(server_rsa.n, server_rsa.e, tampered_hash, signature);
     std::cout << "    Tampered Message Test : " << (!tamper_valid ? "REJECTED (Correct)" : "FAILED (Tamper accepted)") << "\n";
@@ -97,4 +91,3 @@ int main() {
               << "========================================================\n";
     return 0;
 }
-

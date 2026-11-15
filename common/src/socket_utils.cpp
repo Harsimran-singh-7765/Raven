@@ -150,4 +150,4 @@ bool recv_all(socket_t sock, void* buf, size_t len) {
     return true;
 }
 
-} // namespace raven
+}

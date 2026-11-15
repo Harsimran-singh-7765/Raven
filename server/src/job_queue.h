@@ -35,4 +35,4 @@ private:
     bool                                shutdown_{false};
 };
 
-} // namespace raven
+}

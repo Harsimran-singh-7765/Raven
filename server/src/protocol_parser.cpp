@@ -93,7 +93,6 @@ bool ProtocolParser::on_fetch(socket_t sock, ConnState& state,
 
     worker_mgr.set_idle(state.worker_id);
 
-    // Park worker thread until a job is ready or the server is shutting down
     auto job = queue.fetch(state.worker_id);
     if (!job) {
         send_message(sock, CommandCode::NO_JOB);
@@ -149,4 +148,4 @@ bool ProtocolParser::on_fail(socket_t sock, const std::string& payload,
     return true;
 }
 
-} // namespace raven
+}

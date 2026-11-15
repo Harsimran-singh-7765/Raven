@@ -33,4 +33,4 @@ private:
     socket_t    sock_{INVALID_SOCK};
 };
 
-} // namespace raven
+}

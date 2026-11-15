@@ -21,7 +21,6 @@ bool send_message(socket_t sock, CommandCode cmd, const std::string& payload) {
     hdr.command     = static_cast<uint8_t>(cmd);
     hdr.payload_len = htonl(static_cast<uint32_t>(payload.size()));
 
-    // Consolidate header and payload into a single network packet to avoid TCP Nagle latency
     std::vector<char> buf(sizeof(hdr) + payload.size());
     std::memcpy(buf.data(), &hdr, sizeof(hdr));
     if (!payload.empty()) {
@@ -62,4 +61,4 @@ bool recv_message(socket_t sock, Message& out) {
     return true;
 }
 
-} // namespace raven
+}

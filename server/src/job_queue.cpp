@@ -145,4 +145,4 @@ size_t JobQueue::total_count() const {
     return jobs_.size();
 }
 
-} // namespace raven
+}

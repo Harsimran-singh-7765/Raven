@@ -199,4 +199,4 @@ void Worker::fetch_loop() {
     }
 }
 
-} // namespace raven
+}

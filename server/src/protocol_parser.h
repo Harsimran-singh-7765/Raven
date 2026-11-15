@@ -33,4 +33,4 @@ private:
                             ConnState&, JobQueue&, WorkerManager&);
 };
 
-} // namespace raven
+}

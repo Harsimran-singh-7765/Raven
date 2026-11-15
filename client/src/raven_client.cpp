@@ -83,4 +83,4 @@ std::optional<JobResult> RavenClient::status(const std::string& job_id) {
     return std::nullopt;
 }
 
-} // namespace raven
+}

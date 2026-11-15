@@ -107,4 +107,4 @@ void WorkerManager::print_status() const {
     std::cout << "─────────────────────────────────────────────────\n";
 }
 
-} // namespace raven
+}

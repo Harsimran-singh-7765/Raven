@@ -1,20 +1,3 @@
-/*
- * AES-128 (educational implementation with full CBC encrypt and decrypt)
- *
- * CN Security concept:
- *   After DH key exchange, both sides derive the same AES-128 key from the
- *   shared secret. Every subsequent RAVEN message payload is encrypted
- *   to ensure confidentiality over untrusted network subnets.
- *
- * Contains:
- *   - Key derivation (from 64-bit secret to 128-bit key)
- *   - Key expansion (10 rounds, 11 round keys)
- *   - SubBytes / InvSubBytes
- *   - ShiftRows / InvShiftRows
- *   - MixColumns / InvMixColumns
- *   - PKCS#7 padding and unpadding
- *   - AES-128 CBC Encrypt & Decrypt
- */
 #include "raven_security.h"
 #include <cstring>
 #include <stdexcept>
@@ -22,7 +5,6 @@
 
 namespace raven { namespace security {
 
-// ── S-Box and Inverse S-Box ───────────────────────────────────────────────────
 static const uint8_t SBOX[256] = {
     0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
     0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
@@ -65,7 +47,6 @@ static const uint8_t RCON[11] = {
     0x00,0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36
 };
 
-// GF(2^8) Galois field multiplication
 static uint8_t gmul(uint8_t a, uint8_t b) {
     uint8_t p = 0;
     for (int i = 0; i < 8; ++i) {
@@ -77,8 +58,6 @@ static uint8_t gmul(uint8_t a, uint8_t b) {
     }
     return p;
 }
-
-// ── Encryption Transformations ───────────────────────────────────────────────
 
 static void sub_bytes(uint8_t s[16]) {
     for (int i = 0; i < 16; ++i) s[i] = SBOX[s[i]];
@@ -100,8 +79,6 @@ static void mix_columns(uint8_t s[16]) {
         col[3] = gmul(a[0],3)^a[1]^a[2]^gmul(a[3],2);
     }
 }
-
-// ── Decryption Transformations ───────────────────────────────────────────────
 
 static void inv_sub_bytes(uint8_t s[16]) {
     for (int i = 0; i < 16; ++i) s[i] = RSBOX[s[i]];
@@ -128,7 +105,6 @@ static void add_round_key(uint8_t s[16], const uint8_t rk[16]) {
     for (int i = 0; i < 16; ++i) s[i] ^= rk[i];
 }
 
-// Key expansion: 11 round keys of 16 bytes each
 static void key_expand(const uint8_t key[16], uint8_t rks[11][16]) {
     memcpy(rks[0], key, 16);
     for (int r = 1; r <= 10; ++r) {
@@ -181,8 +157,6 @@ static void aes_decrypt_block(const uint8_t rks[11][16], uint8_t block[16]) {
             block[r*4+c] = s[c*4+r];
 }
 
-// ── Public API ────────────────────────────────────────────────────────────────
-
 std::vector<uint8_t> derive_aes_key(uint64_t shared_secret) {
     std::vector<uint8_t> key(16, 0);
     for (int i = 0; i < 8; ++i) {
@@ -196,7 +170,6 @@ std::vector<uint8_t> aes_encrypt(const std::vector<uint8_t>& key,
                                    const std::string& plaintext) {
     if (key.size() != 16) throw std::invalid_argument("Key must be 16 bytes");
 
-    // PKCS#7 padding
     size_t pad = 16 - (plaintext.size() % 16);
     std::vector<uint8_t> padded(plaintext.begin(), plaintext.end());
     padded.insert(padded.end(), pad, static_cast<uint8_t>(pad));
@@ -237,7 +210,6 @@ std::string aes_decrypt(const std::vector<uint8_t>& key,
         memcpy(iv, ciphertext.data() + i, 16);
     }
 
-    // Validate and remove PKCS#7 padding
     uint8_t pad = pt.back();
     if (pad == 0 || pad > 16 || pad > pt.size()) return "";
     for (size_t i = pt.size() - pad; i < pt.size(); ++i) {
@@ -246,4 +218,4 @@ std::string aes_decrypt(const std::vector<uint8_t>& key,
     return std::string(pt.begin(), pt.end() - pad);
 }
 
-} } // namespace raven::security
+} }

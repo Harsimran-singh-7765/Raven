@@ -42,4 +42,4 @@ private:
     std::condition_variable stop_cv_;
 };
 
-} // namespace raven
+}

@@ -44,4 +44,4 @@ private:
     std::atomic<size_t> active_connections_{0};
 };
 
-} // namespace raven
+}

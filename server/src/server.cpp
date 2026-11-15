@@ -172,4 +172,4 @@ void RavenServer::handle_connection(socket_t sock, std::string peer_ip) {
     close_socket(sock);
 }
 
-} // namespace raven
+}

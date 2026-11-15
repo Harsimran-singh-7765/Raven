@@ -73,4 +73,4 @@ ExecutionResult Executor::execute(const std::string& task_type,
     return {true, "processed: " + task_type + "(" + payload + ")"};
 }
 
-} // namespace raven
+}

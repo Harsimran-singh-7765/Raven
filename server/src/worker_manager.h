@@ -37,4 +37,4 @@ private:
     std::unordered_map<std::string, WorkerInfo> workers_;
 };
 
-} // namespace raven
+}

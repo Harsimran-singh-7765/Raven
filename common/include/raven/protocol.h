@@ -13,7 +13,7 @@ static constexpr uint16_t DEFAULT_UDP_PORT               = 7778;
 static constexpr int      DEFAULT_HEARTBEAT_TIMEOUT_SEC  = 4;
 static constexpr int      DEFAULT_HEARTBEAT_INTERVAL_SEC = 1;
 static constexpr int      DEFAULT_MAX_RETRIES            = 3;
-} // namespace constants
+}
 
 namespace protocol {
 
@@ -124,5 +124,5 @@ struct FailPayload {
     }
 };
 
-} // namespace protocol
-} // namespace raven
+}
+}
